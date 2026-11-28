@@ -1,4 +1,4 @@
-// Cola offline en IndexedDB: guarda gastos cuando no hay red o la BD está en descanso (23:00–06:00)
+// Cola offline en IndexedDB: guarda gastos cuando no hay red o la BD no responde (503)
 // y los sincroniza solos. Idempotente: cada gasto lleva su id (UUID) generado en el cliente.
 
 const DB = "mis-gastos";

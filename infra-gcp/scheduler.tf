@@ -1,4 +1,6 @@
-# FinOps: enciende Cloud SQL a las 06:00 y lo apaga a las 23:00 (America/Lima)
+# FinOps: enciende Cloud SQL a las 06:00 y lo apaga a las 23:00 (America/Lima).
+# Desde 2026-11-28 la instancia queda encendida 24 h: los jobs existen pero están pausados
+# (var.sql_apagado_nocturno = false). Para volver al apagado nocturno, ponla en true.
 resource "google_service_account" "sql_scheduler" {
   account_id   = "sql-scheduler"
   display_name = "Cloud Scheduler - encendido/apagado de Cloud SQL"
@@ -34,6 +36,7 @@ resource "google_cloud_scheduler_job" "sql" {
   region      = var.region
   schedule    = each.value.cron
   time_zone   = var.schedule_timezone
+  paused      = !var.sql_apagado_nocturno
 
   attempt_deadline = "60s"
   retry_config {

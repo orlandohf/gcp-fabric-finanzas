@@ -8,7 +8,7 @@ const PASOS = [
   { icono: "📊", titulo: "Resumen e IA", texto: "En la pestaña «Resumen e IA» ves tus gastos por categoría y método de pago, y puedes pedir consejos personalizados de ahorro." },
   { icono: "🤝", titulo: "Gastos compartidos", texto: "Marca «Gasto compartido» y elige 50/50 o «Mi parte». Tus totales cuentan solo lo que salió de tu bolsillo, y lo demás aparece en «Por cobrar» hasta que lo marques como cobrado." },
   { icono: "✏️", titulo: "Editar o eliminar", texto: "Toca cualquier gasto de la lista para corregirlo o eliminarlo. Los cambios también llegan a Fabric." },
-  { icono: "🌙", titulo: "Funciona de noche y sin señal", texto: "La base de datos descansa de 11:00 p. m. a 6:00 a. m. Si registras algo en ese horario o sin internet, se guarda en tu teléfono y se envía solo cuando vuelva a estar disponible." },
+  { icono: "📶", titulo: "Funciona sin señal", texto: "Si registras algo sin internet o la base no responde, se guarda en tu teléfono y se envía solo cuando vuelva a estar disponible." },
   { icono: "📲", titulo: "Instálala", texto: "En Android: menú ⋮ › «Instalar app». En iPhone: botón Compartir › «Agregar a inicio». Se abrirá como una app normal." },
 ];
 

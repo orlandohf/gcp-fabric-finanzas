@@ -46,7 +46,7 @@ oauth.register(
 def _bd_no_disponible(_req, _exc):
     return JSONResponse(
         status_code=503,
-        content={"detail": "La base de datos está en horario de descanso (23:00–06:00) o no disponible.",
+        content={"detail": "La base de datos no está disponible en este momento. Intenta en unos minutos.",
                  "codigo": "bd_descanso"},
     )
 
