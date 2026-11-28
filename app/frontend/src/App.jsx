@@ -214,7 +214,7 @@ function Panel({ user }) {
         await recargar();
         return true;
       } catch (e) {
-        setAviso({ tipo: "error", texto: e.status === undefined || e.status === 503 ? "Para editar necesitas conexión y la base disponible (6:00 a. m.–11:00 p. m.)." : e.message });
+        setAviso({ tipo: "error", texto: e.status === undefined || e.status === 503 ? "Para editar necesitas conexión y que la base esté disponible." : e.message });
         return false;
       }
     }
