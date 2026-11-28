@@ -235,7 +235,7 @@ function Panel({ user }) {
         setHoja(null);
         setAviso({ tipo: "warn", texto: e.status === undefined
           ? "Sin conexión: lo guardé en tu teléfono y se enviará solo."
-          : "La base está descansando: lo guardé en tu teléfono y se enviará solo desde las 6:00 a. m." });
+          : "La base no responde: lo guardé en tu teléfono y se enviará solo cuando vuelva." });
         return true;
       }
       setAviso({ tipo: "error", texto: e.message });

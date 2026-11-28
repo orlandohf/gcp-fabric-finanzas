@@ -39,7 +39,7 @@ resource "google_sql_database_instance" "pg" {
   }
 
   lifecycle {
-    # Cloud Scheduler enciende/apaga la instancia; Terraform no debe revertirlo.
+    # Cloud Scheduler enciende/apaga la instancia (si var.sql_apagado_nocturno = true); Terraform no debe revertirlo.
     ignore_changes = [settings[0].activation_policy]
   }
 

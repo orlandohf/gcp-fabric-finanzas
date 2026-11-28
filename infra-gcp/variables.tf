@@ -42,6 +42,12 @@ variable "schedule_timezone" {
   default = "America/Lima"
 }
 
+variable "sql_apagado_nocturno" {
+  description = "true: Cloud Scheduler apaga Cloud SQL de noche. false: la instancia queda encendida 24 h (jobs pausados)."
+  type        = bool
+  default     = false
+}
+
 variable "sql_start_cron" {
   description = "Cron para encender Cloud SQL."
   type        = string

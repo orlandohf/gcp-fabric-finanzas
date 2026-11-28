@@ -31,7 +31,7 @@
 | Requisito | Tipo | Consecuencia en la arquitectura |
 |---|---|---|
 | Un solo usuario, acceso restringido | Seguridad | Google OAuth + lista blanca de un correo (`ALLOWED_EMAIL`) |
-| Costo mínimo | FinOps | Serverless que escala a cero, BD pequeña **apagada de noche** |
+| Costo mínimo | FinOps | Serverless que escala a cero, BD pequeña (encendida 24 h desde 2026-11-28; el apagado nocturno queda listo para reactivarse) |
 | Ningún gasto se pierde | Confiabilidad | PostgreSQL como fuente de verdad + **outbox transaccional** + **cola offline** en el teléfono |
 | Analítica en tiempo real | Datos | Eventos a **Microsoft Fabric** (Eventstream → Eventhouse KQL) |
 | Editar/borrar sin "datos fantasma" en analítica | Datos | Eventos **CDC** con `op_type` + `version` y deduplicación `arg_max` |
@@ -47,7 +47,7 @@
 | 🟢 Verde azulado | **Flujo de datos**: requests, escrituras, eventos y capas Medallion |
 | 🟣 Violeta | **CI/CD**: push, OIDC → STS (WIF), `docker push`, `gcloud run deploy` |
 | ⚪ Gris (punteado) | **Seguridad / configuración**: secretos inyectados, estado de Terraform |
-| 🟠 Ámbar | **FinOps**: Cloud Scheduler enciende/apaga Cloud SQL |
+| 🟠 Ámbar | **FinOps**: Cloud Scheduler enciende/apaga Cloud SQL (jobs pausados mientras la BD está 24 h) |
 | 🩷 Rosa | **IA**: Cloud Run → Vertex AI (Gemini) con ADC |
 
 Línea continua = llamada síncrona · discontinua = asíncrona/configuración · gruesa = ruta crítica de eventos.
@@ -82,7 +82,7 @@ flowchart TB
     SQL[("Cloud SQL PostgreSQL 16<br/>db-f1-micro<br/>gastos + eventos_fabric")]
     SM["Secret Manager<br/>5 secretos"]
     AR["Artifact Registry<br/>imágenes Docker"]
-    SCH["Cloud Scheduler<br/>06:00 ON / 23:00 OFF"]
+    SCH["Cloud Scheduler<br/>06:00 ON / 23:00 OFF<br/>(pausado: BD 24 h)"]
     VX["Vertex AI<br/>Gemini (global)"]
     GCS[("Cloud Storage<br/>estado Terraform")]
   end
@@ -118,7 +118,7 @@ flowchart TB
 5. El Eventstream ingiere por streaming en la tabla **Bronze** `raw_gastos` del Eventhouse.
 6. Una **update policy** transforma cada lote a **Silver** (`gastos_silver`) en la misma transacción de ingesta.
 7. Una **vista materializada** mantiene la última versión de cada gasto (**Gold**), y OneLake expone Silver como Delta para Power BI.
-8. Si en el paso 2 no hay red o la BD está apagada (503), el gasto queda en **IndexedDB** y se reintenta solo (idempotente por UUID).
+8. Si en el paso 2 no hay red o la BD no responde (503), el gasto queda en **IndexedDB** y se reintenta solo (idempotente por UUID).
 
 ---
 
@@ -189,7 +189,7 @@ flowchart TB
 | Red | IP pública **sin redes autorizadas** + `ssl_mode = ENCRYPTED_ONLY` | Nadie entra por IP; solo vía connector (IAM + TLS) |
 | Backups | Diarios a las 18:00 UTC (13:00 Lima), 7 retenidos, sin PITR | La ventana debe caer **cuando la instancia está encendida** |
 | Mantenimiento | Domingo 14:00 UTC (09:00 Lima) | Misma razón |
-| `activation_policy` | `ALWAYS`/`NEVER` (lo cambia Scheduler) | `lifecycle.ignore_changes` evita que Terraform la revierta |
+| `activation_policy` | `ALWAYS`/`NEVER` (lo cambia Scheduler cuando `sql_apagado_nocturno = true`) | `lifecycle.ignore_changes` evita que Terraform la revierta |
 | `deletion_protection` | `true` | Evita borrados accidentales con `terraform destroy` |
 
 **Esquema (`app/backend/db.py`):**
@@ -319,6 +319,10 @@ Dos jobs de **Cloud Scheduler** (zona `America/Lima`) hacen `PATCH https://sqlad
 ```
 Se autentican con un **token OAuth** de la SA `sql-scheduler` (scope `cloud-platform`).
 
+**Estado actual (desde 2026-11-28):** la BD queda encendida 24 h para estudiar y probar el streaming a cualquier hora.
+La variable `sql_apagado_nocturno` (por defecto `false`) deja los dos jobs en `paused = true`. Para volver al ahorro,
+ponla en `true` en `terraform.tfvars` y aplica: los jobs se reanudan y vuelven a encender y apagar la instancia.
+
 > 📘 **Para el examen — OAuth vs OIDC en Cloud Scheduler / Pub/Sub push / Cloud Tasks**
 > - **OAuth access token** → para llamar **APIs de Google** (`*.googleapis.com`).
 > - **OIDC ID token** → para llamar **servicios propios** que validan identidad (Cloud Run, Cloud Functions, endpoints detrás de IAP).
@@ -326,12 +330,12 @@ Se autentican con un **token OAuth** de la SA `sql-scheduler` (scope `cloud-plat
 ### 5.2 Estimación de costos (us-central1, aproximada)
 | Recurso | Costo mensual aprox. | Palanca de ahorro aplicada |
 |---|---|---|
-| Cloud SQL `db-f1-micro` (17 h/día) | US$ 5–7 | Apagado nocturno (−29 %) |
+| Cloud SQL `db-f1-micro` (24 h/día) | US$ 7–10 | Apagado nocturno disponible (−29 %), hoy desactivado |
 | Disco 10 GB HDD + backups | US$ 1–2 | HDD, 7 backups |
 | Cloud Run | ≈ US$ 0 | Escala a cero, CPU solo en requests, capa gratuita |
 | Secret Manager (5 secretos) | ≈ US$ 0.30 | — |
 | Artifact Registry | ≈ US$ 0.10 | Política de limpieza |
-| Cloud Scheduler (2 jobs) | US$ 0 | 3 jobs gratis por cuenta de facturación |
+| Cloud Scheduler (2 jobs, pausados) | US$ 0 | 3 jobs gratis por cuenta de facturación |
 | Vertex AI Gemini Flash | céntimos | Modelo Flash, imágenes reducidas a 1600 px |
 | Bucket de estado | ≈ US$ 0 | Solo 10 versiones antiguas |
 
