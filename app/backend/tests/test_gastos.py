@@ -35,7 +35,8 @@ def test_crear_genera_evento_insert(client):
 
     ev = eventos()
     assert [e["op_type"] for e in ev] == ["INSERT"]
-    assert ev[0]["payload"]["schema_version"] == 2
+    assert ev[0]["payload"]["schema_version"] == 3
+    assert ev[0]["payload"]["usuario_id"]  # v3: seudónimo del usuario
     assert ev[0]["payload"]["id"] == cuerpo["id"]
 
 

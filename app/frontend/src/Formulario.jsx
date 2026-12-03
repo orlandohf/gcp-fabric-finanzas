@@ -193,7 +193,7 @@ export default function Formulario({ editando, archivoInicial, inline, onGuardar
 
       {deteccion && (
         <p className={`alert ${deteccion.confianza === "baja" ? "warn" : "ok"}`}>
-          <strong>{deteccion.es_comprobante ? "✓ Comprobante leído" : "≈ Monto estimado"}</strong>
+          <strong>{deteccion.es_comprobante ? "Comprobante leído" : "Monto estimado"}</strong>
           {" · confianza "}{deteccion.confianza}. {deteccion.nota} Revisa y guarda.
         </p>
       )}
@@ -233,12 +233,12 @@ export default function Formulario({ editando, archivoInicial, inline, onGuardar
             return (
               <button type="button" key={c} className={`chip cat ${on ? "on" : ""}`} style={{ "--h": m.h }} aria-pressed={on}
                 onClick={() => elegirCategoria(c)}>
-                <span aria-hidden="true">{m.emoji}</span> {c}
+                {c}
               </button>
             );
           })}
           <button type="button" className={`chip ${otraCategoria ? "on" : ""}`} aria-pressed={otraCategoria}
-            onClick={() => { setOtraCategoria(true); elegir("categoria", ""); }}>✏️ Otra</button>
+            onClick={() => { setOtraCategoria(true); elegir("categoria", ""); }}>Otra</button>
         </div>
         {otraCategoria && (
           <input className="mt" maxLength={60} value={f.categoria} onChange={set("categoria")} placeholder="Nombre de la categoría" autoFocus />

@@ -9,7 +9,10 @@ def _env(name: str, default: str = "") -> str:
 
 
 DATABASE_URL = _env("DATABASE_URL")
+# Correo del administrador (antes: único usuario permitido). Sus gastos previos se le asignan al migrar.
 ALLOWED_EMAIL = _env("ALLOWED_EMAIL").lower()
+# true: cualquier cuenta Google verificada puede registrarse. false: solo usuarios ya existentes.
+REGISTRO_ABIERTO = _env("REGISTRO_ABIERTO", "true").lower() == "true"
 SESSION_SECRET = _env("SESSION_SECRET", "dev-only-secret")
 GOOGLE_OAUTH_CLIENT_ID = _env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = _env("GOOGLE_OAUTH_CLIENT_SECRET")

@@ -23,7 +23,7 @@ function Barras({ titulo, filas, categorias }) {
         {datos.map((d) => (
           <li key={d.clave}>
             <div className="row-between small">
-              <span>{categorias && <span aria-hidden="true">{metaCategoria(d.clave).emoji} </span>}{d.clave}</span>
+              <span>{d.clave}</span>
               <span className="monto">{[d.PEN > 0 || !d.USD ? fmt(d.PEN) : null, d.USD > 0 ? fmt(d.USD, "USD") : null].filter(Boolean).join(" · ")}</span>
             </div>
             <div className="barra"><span style={{ width: `${(d.PEN / max) * 100}%`, ...(categorias && { background: `hsl(${metaCategoria(d.clave).h} 60% 45%)` }) }} /></div>
@@ -80,7 +80,7 @@ export default function Resumen() {
 
           <section className="card ia">
             <div className="row-between">
-              <h2>✨ Tu asesor con IA</h2>
+              <h2>Tu asesor con IA</h2>
               <button className="btn primary small" onClick={analizar} disabled={analizando}>
                 {analizando ? <><span className="spinner" /> Analizando…</> : analisis ? "Volver a analizar" : "Analizar mis gastos"}
               </button>
@@ -91,7 +91,7 @@ export default function Resumen() {
             {analisis && (
               <div className="analisis">
                 <p>{analisis.resumen}</p>
-                {analisis.alerta && <p className="alert warn">⚠️ {analisis.alerta}</p>}
+                {analisis.alerta && <p className="alert warn">{analisis.alerta}</p>}
                 <ol className="consejos">
                   {analisis.consejos.map((c, i) => (
                     <li key={i}>
@@ -115,7 +115,7 @@ export default function Resumen() {
               <ul className="lista">
                 {datos.top_hormiga.map((h) => (
                   <li key={h.concepto} className="cobro">
-                    <span className="avatar-cat" style={{ "--h": 40 }} aria-hidden="true">🐜</span>
+                    <span className="avatar-cat" style={{ "--h": 40 }} aria-hidden="true">Ho</span>
                     <span className="fila-texto"><strong className="capital">{h.concepto}</strong><span className="muted small">{h.veces} {h.veces === 1 ? "vez" : "veces"}</span></span>
                     <span className="fila-monto"><strong>{fmt(h.total)}</strong></span>
                   </li>

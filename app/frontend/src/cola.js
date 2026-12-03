@@ -1,5 +1,7 @@
 // Cola offline en IndexedDB: guarda gastos cuando no hay red o la BD no responde (503)
 // y los sincroniza solos. Idempotente: cada gasto lleva su id (UUID) generado en el cliente.
+// Multiusuario: cada gasto en cola guarda el usuario_id de quien lo registró y solo se envía con su sesión.
+// Los encolados antes del multiusuario no tienen dueño y se envían con la primera sesión que sincronice.
 
 const DB = "mis-gastos";
 const STORE = "cola";
@@ -23,10 +25,13 @@ async function tx(modo, fn) {
   });
 }
 
+const deUsuario = (uid) => (g) => !g.usuario_id || g.usuario_id === uid;
+
 export const cola = {
-  agregar: (gasto) => tx("readwrite", (s) => s.put({ ...gasto, encolado_en: new Date().toISOString() })),
-  listar: () => tx("readonly", (s) => s.getAll()),
+  agregar: (gasto, uid) => tx("readwrite", (s) => s.put({ ...gasto, usuario_id: uid, encolado_en: new Date().toISOString() })),
+  listar: async (uid) => (await tx("readonly", (s) => s.getAll())).filter(deUsuario(uid)),
   quitar: (id) => tx("readwrite", (s) => s.delete(id)),
+  vaciar: async (uid) => { for (const g of await cola.listar(uid)) await cola.quitar(g.id); },
 };
 
 // Errores que justifican encolar: sin red o BD apagada. Un 4xx de validación NO se encola.
@@ -35,14 +40,14 @@ export const esReintentable = (err) => err.status === undefined || err.status ==
 let sincronizando = false;
 
 /** Envía los gastos en cola. Devuelve {enviados, restantes}. */
-export async function sincronizar(enviar) {
+export async function sincronizar(enviar, uid) {
   if (sincronizando) return null;
   sincronizando = true;
   let enviados = 0;
   try {
-    const pendientes = (await cola.listar()).sort((a, b) => a.encolado_en.localeCompare(b.encolado_en));
+    const pendientes = (await cola.listar(uid)).sort((a, b) => a.encolado_en.localeCompare(b.encolado_en));
     for (const g of pendientes) {
-      const { encolado_en: _omitido, ...gasto } = g;
+      const { encolado_en: _omitido, usuario_id: _dueno, ...gasto } = g;
       try {
         await enviar(gasto);
         await cola.quitar(g.id);
@@ -53,7 +58,7 @@ export async function sincronizar(enviar) {
         console.warn("Gasto descartado de la cola por error de validación", g, err);
       }
     }
-    return { enviados, restantes: (await cola.listar()).length };
+    return { enviados, restantes: (await cola.listar(uid)).length };
   } finally {
     sincronizando = false;
   }

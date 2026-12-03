@@ -185,7 +185,7 @@ li.fila { cursor: default; }
 @media (hover: hover) and (pointer: fine) { button.fila:hover .fila-texto strong { color: var(--primary); } }
 
 .avatar-cat {
-  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.15rem;
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: .9rem; font-weight: 650; letter-spacing: .01em; color: var(--text);
   background: hsl(var(--h, 170) var(--cat-s) var(--cat-l));
 }
 .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
@@ -196,7 +196,6 @@ li.fila { cursor: default; }
 .tag.muted { color: var(--muted); }
 
 .vacio { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 36px 16px; background: var(--card); border: 1px dashed var(--border); border-radius: var(--radius); }
-.vacio-emoji { font-size: 2.2rem; }
 
 /* ---------- Skeletons ---------- */
 .skeleton { display: block; background: linear-gradient(90deg, var(--card-2), var(--border), var(--card-2)); background-size: 200% 100%; animation: brillo 1.2s ease-in-out infinite; border-radius: 8px; }
@@ -424,7 +423,7 @@ input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .modal h2 { font-size: 1.2rem; }
 .modal p { margin: 0; color: var(--muted); }
 .modal .row-between { margin-top: 6px; }
-.tut-icono { font-size: 2.6rem; line-height: 1; width: 76px; height: 76px; display: grid; place-items: center; margin: 0 auto; border-radius: 22px; background: var(--primary-soft); }
+.tut-icono { font-size: 2rem; font-weight: 750; color: var(--primary); font-variant-numeric: tabular-nums; line-height: 1; width: 76px; height: 76px; display: grid; place-items: center; margin: 0 auto; border-radius: 22px; background: var(--primary-soft); }
 .puntos { display: flex; justify-content: center; gap: 6px; }
 .puntos button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--border); cursor: pointer; }
 .puntos button.on { background: var(--primary); width: 22px; border-radius: 999px; }
@@ -541,3 +540,29 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .form-gasto.inline input:not([type="checkbox"]) { min-height: 44px; padding-top: 9px; padding-bottom: 9px; }
 .form-gasto.inline .chip { min-height: 38px; padding: 7px 12px; }
 .form-gasto.inline .segmentado.metodos button { min-height: 36px; }
+
+/* ---------- Multiusuario: registro, cuenta y admin ---------- */
+.registro-perfil { text-align: left; }
+.registro-perfil h1, .registro-perfil > p, .registro-perfil .logo { text-align: center; margin-inline: auto; }
+.form-perfil { display: grid; gap: 14px; margin-top: 16px; text-align: left; }
+.segmentado.sexos button { padding: 8px 4px; font-size: .84rem; }
+.check-fila { display: flex; gap: 10px; align-items: flex-start; font-size: .8rem; color: var(--muted); line-height: 1.4; }
+.check-fila input { margin-top: 3px; width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
+.cuenta { display: grid; gap: 22px; }
+.cuenta h3 { margin: 0 0 6px; font-size: 1rem; }
+.planes { list-style: none; padding: 0; margin: 12px 0 8px; display: grid; gap: 8px; }
+.planes li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.planes li.on { border-color: var(--primary); background: var(--primary-soft); }
+.planes li > span:first-child { display: grid; gap: 2px; }
+.plan-precio { display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
+.barra-mini.ancha { width: 100%; margin-top: 6px; }
+.btn.peligro { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, transparent); }
+.btn.peligro-solido { background: var(--error); color: #fff; }
+.alert .acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.tabla { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.tabla th, .tabla td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tabla th:first-child, .tabla td:first-child { text-align: left; }
+.tabla th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+.tabla tfoot td { font-weight: 700; border-bottom: 0; }
+.tabla .barra-mini { margin-top: 4px; width: 100%; }

@@ -1,9 +1,12 @@
 ﻿import { useCallback, useEffect, useState } from "react";
+import Admin from "./Admin.jsx";
+import Cuenta from "./Cuenta.jsx";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { cola, esReintentable, sincronizar } from "./cola.js";
 import Formulario from "./Formulario.jsx";
-import { IcoAyuda, IcoCobrar, IcoInicio, IcoNube, IcoResumen, IcoSalir } from "./iconos.jsx";
+import { IcoAyuda, IcoCobrar, IcoInicio, IcoNube, IcoResumen, IcoSalir, IcoUsuario } from "./iconos.jsx";
 import { agruparPorDia, api, etiquetaDia, fmt, mesLima, metaCategoria, nuevoId, store } from "./lib.js";
+import Perfil from "./Perfil.jsx";
 import PorCobrar from "./PorCobrar.jsx";
 import Resumen from "./Resumen.jsx";
 import Sheet from "./Sheet.jsx";
@@ -13,21 +16,43 @@ export default function App() {
   const [user, setUser] = useState(undefined);
   const error = new URLSearchParams(location.search).get("error");
 
-  useEffect(() => {
-    api("/api/me").then(setUser).catch((e) => {
-      // Sin red pero con sesión previa: dejar usar la app (cola offline)
-      const email = store.get("sesion_email");
-      setUser(e.status === undefined && email ? { email, nombre: store.get("sesion_nombre") || "", offline: true } : null);
-    });
-  }, []);
+  const cargarUsuario = useCallback(() => api("/api/me").then(setUser).catch((e) => {
+    // Sin red pero con sesión previa: dejar usar la app (cola offline)
+    const email = store.get("sesion_email");
+    const usuario_id = store.get("sesion_usuario_id");
+    setUser(e.status === undefined && email && usuario_id
+      ? { email, usuario_id, nombre: store.get("sesion_nombre") || "", offline: true }
+      : null);
+  }), []);
+
+  useEffect(() => { cargarUsuario(); }, [cargarUsuario]);
 
   useEffect(() => {
-    if (user?.email && !user.offline) { store.set("sesion_email", user.email); store.set("sesion_nombre", user.nombre || ""); }
+    if (user?.email && !user.offline) {
+      store.set("sesion_email", user.email);
+      store.set("sesion_usuario_id", user.usuario_id);
+      store.set("sesion_nombre", user.perfil?.nombre || user.nombre || "");
+    }
   }, [user]);
 
   if (user === undefined) return <div className="pantalla-carga"><div className="logo pulso">S/</div></div>;
   if (!user) return <Login error={error} />;
-  return <Panel user={user} />;
+  if (user.perfil && !user.perfil.perfil_completo) return <Registro user={user} onListo={cargarUsuario} />;
+  return <Panel user={user} onCambioUsuario={cargarUsuario} />;
+}
+
+function Registro({ user, onListo }) {
+  return (
+    <div className="login-fondo">
+      <div className="login registro-perfil">
+        <div className="logo">S/</div>
+        <h1>Completa tu perfil</h1>
+        <p>Un paso más y empiezas a registrar tus gastos. Entraste como {user.email}.</p>
+        <Perfil nombreSugerido={user.nombre} textoBoton="Empezar" onGuardado={onListo} />
+        <a className="btn link small" href="/auth/logout">Usar otra cuenta</a>
+      </div>
+    </div>
+  );
 }
 
 function Login({ error }) {
@@ -38,16 +63,18 @@ function Login({ error }) {
         <h1>Mis Gastos</h1>
         <p>Registra en segundos, entiende a dónde va tu plata y ahorra con ayuda de IA.</p>
         <ul className="login-puntos">
-          <li>📷 Escanea el voucher y listo</li>
-          <li>🐜 Detecta tus gastos hormiga</li>
-          <li>🤝 Lleva la cuenta de lo compartido</li>
+          <li>Escanea el voucher y listo</li>
+          <li>Detecta tus gastos hormiga</li>
+          <li>Lleva la cuenta de lo compartido</li>
         </ul>
-        {error === "denegado" && <p className="alert">Esta cuenta no tiene acceso.</p>}
+        {error === "denegado" && <p className="alert">No pudimos crear tu cuenta: el registro de usuarios nuevos está cerrado por ahora.</p>}
+        {error === "bd" && <p className="alert">La base de datos no está disponible en este momento. Intenta en unos minutos.</p>}
         {error === "oauth" && <p className="alert">No se pudo iniciar sesión. Intenta otra vez.</p>}
         <a className="btn blanco block grande" href="/auth/login">
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
           Entrar con Google
         </a>
+        <p className="muted small">Si es tu primera vez, se crea tu cuenta gratis con tu correo de Google.</p>
       </div>
     </div>
   );
@@ -58,7 +85,7 @@ function AvisoActualizacion() {
   if (!hayNueva) return null;
   return (
     <div className="toast fijo" role="status">
-      <span>✨ Hay una nueva versión de la app.</span>
+      <span>Hay una nueva versión de la app.</span>
       <div className="acciones">
         <button className="btn ghost small" onClick={() => setHayNueva(false)}>Luego</button>
         <button className="btn primary small" onClick={() => updateServiceWorker(true)}>Actualizar</button>
@@ -115,17 +142,17 @@ function FilaGasto({ g, onClick, enCola }) {
   const m = metaCategoria(g.categoria);
   const contenido = (
     <>
-      <span className="avatar-cat" style={{ "--h": m.h }} aria-hidden="true">{m.emoji}</span>
+      <span className="avatar-cat" style={{ "--h": m.h }} aria-hidden="true">{m.ini}</span>
       <span className="fila-texto">
         <strong>{g.concepto}</strong>
         <span className="muted small">
           {g.categoria} · {g.metodo_pago}{g.entidad_financiera && ` · ${g.entidad_financiera}`}
         </span>
         <span className="tags">
-          {g.tipo_gasto === "Variable Hormiga" && <span className="tag warn">🐜 Hormiga</span>}
-          {g.es_compartido && <span className="tag">🤝 Tu parte {fmt(g.monto_propio, g.moneda)}</span>}
-          {enCola && <span className="tag warn">📱 Por enviar</span>}
-          {g.fabric_pendiente && <span className="tag muted" title="Aún no llega a Fabric; se reintenta solo">⟳ Sin sincronizar</span>}
+          {g.tipo_gasto === "Variable Hormiga" && <span className="tag warn">Hormiga</span>}
+          {g.es_compartido && <span className="tag">Tu parte {fmt(g.monto_propio, g.moneda)}</span>}
+          {enCola && <span className="tag warn">Por enviar</span>}
+          {g.fabric_pendiente && <span className="tag muted" title="Aún no llega a Fabric; se reintenta solo">Sin sincronizar</span>}
         </span>
       </span>
       <span className="fila-monto">
@@ -154,8 +181,12 @@ const TABS = [
   { id: "cobrar", txt: "Por cobrar", Ico: IcoCobrar },
   { id: "resumen", txt: "Resumen", Ico: IcoResumen },
 ];
+const TAB_ADMIN = { id: "admin", txt: "Admin", Ico: IcoUsuario };
 
-function Panel({ user }) {
+function Panel({ user, onCambioUsuario }) {
+  const uid = user.usuario_id;
+  const tabs = (user.perfil?.rol || user.rol) === "admin" ? [...TABS, TAB_ADMIN] : TABS;
+  const [cuenta, setCuenta] = useState(false);
   const [gastos, setGastos] = useState(null);
   const [enCola, setEnCola] = useState([]);
   const [kpis, setKpis] = useState(null);
@@ -171,7 +202,7 @@ function Panel({ user }) {
   const cerrarHoja = useCallback(() => setHoja(null), []);
 
   const recargar = useCallback(async () => {
-    setEnCola(await cola.listar().catch(() => []));
+    setEnCola(await cola.listar(uid).catch(() => []));
     try {
       const [g, k] = await Promise.all([api("/api/gastos"), api("/api/kpis/mes")]);
       setGastos(g); setKpis(k); setBdDisponible(true);
@@ -180,13 +211,13 @@ function Panel({ user }) {
       setBdDisponible(false);
       setGastos((prev) => prev ?? []);
     }
-  }, []);
+  }, [uid]);
 
   const sincronizarCola = useCallback(async () => {
-    const r = await sincronizar((g) => api("/api/gastos", { method: "POST", body: JSON.stringify(g) }));
-    if (r?.enviados) setAviso({ tipo: "ok", texto: `Se sincronizaron ${r.enviados} gasto${r.enviados > 1 ? "s" : ""} guardados en el teléfono ✓` });
+    const r = await sincronizar((g) => api("/api/gastos", { method: "POST", body: JSON.stringify(g) }), uid);
+    if (r?.enviados) setAviso({ tipo: "ok", texto: `Se sincronizaron ${r.enviados} gasto${r.enviados > 1 ? "s" : ""} guardados en el teléfono` });
     await recargar();
-  }, [recargar]);
+  }, [recargar, uid]);
 
   useEffect(() => {
     sincronizarCola();
@@ -210,7 +241,7 @@ function Panel({ user }) {
       try {
         const g = await api(`/api/gastos/${hoja.gasto.id}`, { method: "PUT", body: JSON.stringify(payload) });
         setHoja(null);
-        setAviso({ tipo: g.fabric_pendiente ? "warn" : "ok", texto: g.fabric_pendiente ? "Cambios guardados. Fabric se sincroniza en breve." : "Cambios guardados ✓" });
+        setAviso({ tipo: g.fabric_pendiente ? "warn" : "ok", texto: g.fabric_pendiente ? "Cambios guardados. Fabric se sincroniza en breve." : "Cambios guardados" });
         await recargar();
         return true;
       } catch (e) {
@@ -225,13 +256,13 @@ function Panel({ user }) {
       setHoja(null);
       setAviso(g.fabric_pendiente
         ? { tipo: "warn", texto: "Gasto guardado. Fabric se sincroniza en breve." }
-        : { tipo: "ok", texto: `${fmt(g.monto_total, g.moneda)} en ${g.categoria} guardado ✓` });
+        : { tipo: "ok", texto: `${fmt(g.monto_total, g.moneda)} en ${g.categoria} guardado` });
       await recargar();
       return true;
     } catch (e) {
       if (esReintentable(e)) {
-        await cola.agregar(gasto);
-        setEnCola(await cola.listar());
+        await cola.agregar(gasto, uid);
+        setEnCola(await cola.listar(uid));
         setHoja(null);
         setAviso({ tipo: "warn", texto: e.status === undefined
           ? "Sin conexión: lo guardé en tu teléfono y se enviará solo."
@@ -254,7 +285,7 @@ function Panel({ user }) {
     }
   };
 
-  const nombre = (user.nombre || "").split(" ")[0];
+  const nombre = (user.perfil?.nombre || user.nombre || "").split(" ")[0];
   const grupos = gastos ? agruparPorDia(gastos) : [];
   const pendientesFabric = (gastos || []).filter((g) => g.fabric_pendiente).length;
 
@@ -263,7 +294,7 @@ function Panel({ user }) {
       <header className="cabecera">
         <div>
           <span className="muted small">{saludo()}{nombre && `, ${nombre}`}</span>
-          <h1>{tab === "inicio" ? "Mis Gastos" : TABS.find((t) => t.id === tab).txt}</h1>
+          <h1>{tab === "inicio" ? "Mis Gastos" : tabs.find((t) => t.id === tab).txt}</h1>
         </div>
         <div className="menu-wrap">
           <button className="avatar" onClick={() => setMenu((v) => !v)} aria-label="Menú" aria-expanded={menu}>
@@ -272,6 +303,7 @@ function Panel({ user }) {
           {menu && (
             <div className="menu" role="menu" onClick={() => setMenu(false)}>
               <span className="muted small menu-email">{user.email}</span>
+              {!user.offline && <button role="menuitem" onClick={() => setCuenta(true)}><IcoUsuario size={18} /> Mi cuenta</button>}
               <button role="menuitem" onClick={() => setTutorial(true)}><IcoAyuda size={18} /> Cómo usar la app</button>
               <a role="menuitem" href="/auth/logout"><IcoSalir size={18} /> Cerrar sesión</a>
             </div>
@@ -302,7 +334,7 @@ function Panel({ user }) {
 
               {enCola.length > 0 && (
                 <div className="grupo">
-                  <h3 className="grupo-titulo"><span>📱 En tu teléfono</span><span>{enCola.length} por enviar</span></h3>
+                  <h3 className="grupo-titulo"><span>En tu teléfono</span><span>{enCola.length} por enviar</span></h3>
                   <ul className="lista">{enCola.map((g) => <FilaGasto key={g.id} g={g} enCola />)}</ul>
                 </div>
               )}
@@ -310,7 +342,6 @@ function Panel({ user }) {
               {gastos === null && <ListaSkeleton />}
               {gastos?.length === 0 && enCola.length === 0 && (
                 <div className="vacio">
-                  <span className="vacio-emoji">🧾</span>
                   <strong>Aún no hay gastos</strong>
                   <span className="muted">Escanea tu primer voucher o regístralo a mano.</span>
                 </div>
@@ -330,10 +361,11 @@ function Panel({ user }) {
 
         {tab === "cobrar" && <PorCobrar onCambio={recargar} />}
         {tab === "resumen" && <Resumen />}
+        {tab === "admin" && <Admin />}
       </main>
 
       <nav className="nav-inferior" aria-label="Secciones">
-        {TABS.map(({ id, txt, Ico }) => (
+        {tabs.map(({ id, txt, Ico }) => (
           <button key={id} className={tab === id ? "on" : ""} aria-current={tab === id ? "page" : undefined}
             onClick={() => { setTab(id); window.scrollTo({ top: 0 }); }}>
             <Ico /> <span>{txt}</span>
@@ -345,6 +377,12 @@ function Panel({ user }) {
         <Sheet titulo="Editar gasto" onCerrar={cerrarHoja}>
           <Formulario key={hoja.gasto.id} editando={hoja.gasto}
             onGuardar={guardar} onEliminar={eliminar} onError={(texto) => setAviso({ tipo: "error", texto })} />
+        </Sheet>
+      )}
+
+      {cuenta && (
+        <Sheet titulo="Mi cuenta" onCerrar={() => setCuenta(false)}>
+          <Cuenta user={user} onAviso={setAviso} onCambio={onCambioUsuario} />
         </Sheet>
       )}
 

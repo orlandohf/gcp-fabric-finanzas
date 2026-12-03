@@ -107,3 +107,9 @@ variable "bootstrap_image" {
   type        = string
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
 }
+
+variable "export_dim_cron" {
+  description = "Cron (America/Lima) de la exportación diaria de v_dim_usuario a GCS"
+  type        = string
+  default     = "30 6 * * *"
+}

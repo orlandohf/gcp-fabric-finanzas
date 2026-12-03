@@ -15,3 +15,4 @@ export const IcoSalir = (p) => <Svg {...p}><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1
 export const IcoNube = (p) => <Svg {...p}><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z" /><path d="m4 4 16 16" /></Svg>;
 export const IcoChevron = (p) => <Svg {...p}><path d="m9 6 6 6-6 6" /></Svg>;
 export const IcoChispa = (p) => <Svg {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></Svg>;
+export const IcoUsuario = (p) => <Svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Svg>;
