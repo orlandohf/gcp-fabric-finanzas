@@ -60,3 +60,20 @@ Requiere un **service principal** de Entra ID con rol en ambos workspaces y el t
 1. en PR: valida los `.kql` contra TEST;
 2. en merge a `main`: aplica `fabric/kql/0*.kql` en TEST y, tras **aprobación manual** (environment `fabric-prd`), en PRD;
    y despliega los ítems (Eventstream, etc.) con `fabric-cicd` + `parameter.yml` para los IDs por entorno.
+
+## Multiusuario (contrato v3) y `dim_usuario`
+
+Desde 2026-12-02 cada evento trae `usuario_id` (seudónimo). Pasos en TEST y luego en PRD:
+
+1. Vuelve a correr `01_bronze.kql`, `02_silver.kql` y `03_gold.kql` (son idempotentes). Agregan la columna `usuario_id`
+   en Bronze y Silver (al final, en el mismo orden que la *update policy*), la tabla `dim_usuario` y las funciones
+   `fn_gastos_actuales_v3()` y `fn_gasto_por_segmento(segmento, dias)`.
+2. Si el destino Eventhouse del Eventstream tiene un esquema fijo, edítalo para que incluya `usuario_id`. Sin eso el
+   campo se descarta (no falla, pero llega vacío).
+3. `dim_usuario` se carga por lote desde `gs://<proyecto>-finanzas-export/dim_usuario/v_dim_usuario.csv`, que Cloud
+   Scheduler reemplaza cada día a las 06:30 (Lima). El CSV **no tiene encabezado**; las columnas siguen el orden de la
+   tabla. Opciones: shortcut de OneLake a GCS + notebook que hace `overwrite`, o un pipeline con *Copy*.
+4. La vista materializada `gastos_ultima_version` sigue con el esquema v2 (`arg_max(*)` fija las columnas al crearse).
+   Para análisis por usuario usa `fn_gastos_actuales_v3()`. Recrearla con `usuario_id` es un ejercicio de P6.
+
+Ejemplo: `fn_gasto_por_segmento("rango_edad", 30)`.
