@@ -56,21 +56,42 @@ def _error_ia(_req, _exc):
     return JSONResponse(status_code=502, content={"detail": "La IA no pudo procesar la solicitud. Intenta de nuevo."})
 
 
+@app.exception_handler(db.IdAjeno)
+def _id_ajeno(_req, _exc):
+    return JSONResponse(status_code=409, content={"detail": "Ese id de gasto ya está en uso."})
+
+
 # ---------- Auth ----------
 def usuario_actual(request: Request) -> dict:
+    """Sesión con usuario_id (multiusuario). Las sesiones antiguas sin usuario_id deben volver a entrar."""
     user = request.session.get("user")
-    if not user or user.get("email", "").lower() != config.ALLOWED_EMAIL:
+    if not user or not user.get("usuario_id"):
         raise HTTPException(status_code=401, detail="No autenticado")
     return user
 
 
+def admin_actual(user: Annotated[dict, Depends(usuario_actual)]) -> dict:
+    if user.get("rol") != "admin":
+        raise HTTPException(status_code=403, detail="Solo para administradores")
+    return user
+
+
 Usuario = Annotated[dict, Depends(usuario_actual)]
+Admin = Annotated[dict, Depends(admin_actual)]
+
+
+def uid(user: dict) -> uuid.UUID:
+    return uuid.UUID(user["usuario_id"])
 
 
 @app.get("/auth/login")
 async def login(request: Request):
     if not config.configurado(config.GOOGLE_OAUTH_CLIENT_ID):
         raise HTTPException(503, "OAuth aún no configurado")
+    # Campaña de adquisición (?campana= o ?utm_campaign=), se guarda al crear el usuario
+    campana = request.query_params.get("campana") or request.query_params.get("utm_campaign")
+    if campana:
+        request.session["campana"] = campana[:60]
     redirect_uri = request.url_for("auth_callback")
     return await oauth.google.authorize_redirect(request, str(redirect_uri), prompt="select_account")
 
@@ -84,11 +105,20 @@ async def auth_callback(request: Request):
         return RedirectResponse("/?error=oauth")
     info = token.get("userinfo") or {}
     email = (info.get("email") or "").lower()
-    if not info.get("email_verified") or email != config.ALLOWED_EMAIL:
-        log.warning("Acceso denegado a %s", email)
+    if not info.get("email_verified") or not email:
         request.session.clear()
         return RedirectResponse("/?error=denegado")
-    request.session["user"] = {"email": email, "nombre": info.get("name", ""), "foto": info.get("picture", "")}
+    try:
+        u = db.registrar_acceso(email, info.get("name", ""), request.session.pop("campana", None),
+                                permitir_nuevos=config.REGISTRO_ABIERTO)
+    except db.BaseDeDatosNoDisponible:
+        return RedirectResponse("/?error=bd")
+    if u is None:
+        log.warning("Registro cerrado: acceso denegado a una cuenta nueva")
+        request.session.clear()
+        return RedirectResponse("/?error=denegado")
+    request.session["user"] = {"usuario_id": str(u["usuario_id"]), "email": email, "rol": u["rol"],
+                               "nombre": u["nombre"] or info.get("name", ""), "foto": info.get("picture", "")}
     return RedirectResponse("/")
 
 
@@ -125,6 +155,23 @@ class GastoIn(BaseModel):
         return self
 
 
+ANIO_ACTUAL = date.today().year
+
+
+class PerfilIn(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    anio_nacimiento: int = Field(ge=1920, le=ANIO_ACTUAL - 13, description="Edad mínima 13 años")
+    sexo: Literal["Femenino", "Masculino", "Otro", "Prefiero no decir"]
+    pais: str = Field(default="PE", min_length=2, max_length=2)
+    departamento: str = Field(min_length=1, max_length=40)
+    ciudad: str = Field(default="", max_length=60)
+    acepta_terminos: bool
+
+
+class PlanIn(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=20)
+
+
 class LiquidarIn(BaseModel):
     liquidado: bool = True
 
@@ -147,14 +194,71 @@ def health():
     return {"ok": True}
 
 
+def _perfil_publico(p: dict) -> dict:
+    completo = all(p.get(c) for c in ("anio_nacimiento", "sexo", "departamento", "acepta_terminos_en"))
+    return {
+        "nombre": p["nombre"], "anio_nacimiento": p["anio_nacimiento"], "sexo": p["sexo"], "pais": p["pais"],
+        "departamento": p["departamento"], "ciudad": p["ciudad"] or "", "rol": p["rol"],
+        "plan": {"plan_id": p["plan_id"], "nombre": p["plan_nombre"], "precio_mensual": float(p["precio_mensual"]),
+                 "limite_ia_mes": p["limite_ia_mes"], "uso_ia_mes": p["uso_ia_mes"]},
+        "campana_id": p["campana_id"], "creado_en": p["creado_en"].isoformat(),
+        "perfil_completo": completo,
+    }
+
+
 @app.get("/api/me")
-def me(user: Usuario):
-    return user
+def me(user: Usuario, request: Request):
+    """Sesión + perfil. Si la BD no responde se devuelve solo la sesión (la app sigue en modo offline)."""
+    try:
+        p = db.perfil(uid(user))
+    except db.BaseDeDatosNoDisponible:
+        return user | {"bd_disponible": False}
+    if p is None:  # cuenta eliminada
+        request.session.clear()
+        raise HTTPException(401, "No autenticado")
+    return user | {"bd_disponible": True, "perfil": _perfil_publico(p)}
+
+
+@app.put("/api/perfil")
+def guardar_perfil(datos: PerfilIn, user: Usuario, request: Request):
+    if not datos.acepta_terminos:
+        raise HTTPException(422, "Debes aceptar los términos y la política de privacidad")
+    valores = datos.model_dump(exclude={"acepta_terminos"}) | {"pais": datos.pais.upper()}
+    p = db.actualizar_perfil(uid(user), valores, acepta_terminos=True)
+    if p is None:
+        raise HTTPException(404, "Usuario no encontrado")
+    request.session["user"] = user | {"nombre": p["nombre"]}
+    return _perfil_publico(p)
+
+
+@app.get("/api/planes")
+def listar_planes(user: Usuario):
+    return db.planes()
+
+
+@app.post("/api/suscripcion")
+def cambiar_plan(body: PlanIn, user: Usuario):
+    """Demo sin pasarela de pago: el cambio es inmediato y queda en el historial de suscripciones."""
+    if not db.cambiar_plan(uid(user), body.plan_id):
+        raise HTTPException(404, "Plan no encontrado")
+    return _perfil_publico(db.perfil(uid(user)))
+
+
+@app.delete("/api/cuenta", status_code=204)
+def eliminar_cuenta(user: Usuario, request: Request):
+    db.eliminar_cuenta(uid(user))
+    request.session.clear()
+    outbox.publicar_pendientes()
+
+
+@app.get("/api/admin/metricas")
+def metricas(admin: Admin):
+    return db.metricas_admin()
 
 
 @app.get("/api/gastos")
 def listar(user: Usuario, tareas: BackgroundTasks):
-    filas = db.listar_gastos()
+    filas = db.listar_gastos(uid(user))
     if any(g["fabric_pendiente"] for g in filas):
         tareas.add_task(outbox.publicar_en_segundo_plano)  # auto-retry
     return [_salida(g, g["fabric_pendiente"]) for g in filas]
@@ -163,14 +267,14 @@ def listar(user: Usuario, tareas: BackgroundTasks):
 @app.post("/api/gastos", status_code=201)
 def crear(gasto: GastoIn, user: Usuario):
     registro = _campos(gasto) | {"id": gasto.id or uuid.uuid4(), "fecha_registro": datetime.now(config.TZ)}
-    fila, _creado = db.crear_gasto(registro)   # (a) PostgreSQL + evento en outbox (misma transacción)
+    fila, _creado = db.crear_gasto(uid(user), registro)   # (a) PostgreSQL + evento en outbox (misma transacción)
     outbox.publicar_pendientes()               # (b) Fabric, incluye reintento de pendientes viejos
     return _salida(fila, db.fabric_pendiente(fila["id"]))
 
 
 @app.put("/api/gastos/{gasto_id}")
 def editar(gasto_id: uuid.UUID, gasto: GastoIn, user: Usuario):
-    fila = db.actualizar_gasto(gasto_id, _campos(gasto))
+    fila = db.actualizar_gasto(uid(user), gasto_id, _campos(gasto))
     if not fila:
         raise HTTPException(404, "Gasto no encontrado")
     outbox.publicar_pendientes()
@@ -179,7 +283,7 @@ def editar(gasto_id: uuid.UUID, gasto: GastoIn, user: Usuario):
 
 @app.delete("/api/gastos/{gasto_id}", status_code=204)
 def eliminar(gasto_id: uuid.UUID, user: Usuario):
-    if not db.eliminar_gasto(gasto_id):
+    if not db.eliminar_gasto(uid(user), gasto_id):
         raise HTTPException(404, "Gasto no encontrado")
     outbox.publicar_pendientes()
 
@@ -187,18 +291,18 @@ def eliminar(gasto_id: uuid.UUID, user: Usuario):
 @app.get("/api/kpis/mes")
 def kpis_mes(user: Usuario):
     vacio = {"n": 0, "total": 0.0, "hormiga": 0.0, "por_cobrar": 0.0}
-    por_moneda = {k["moneda"]: k for k in db.kpis_mes()}
+    por_moneda = {k["moneda"]: k for k in db.kpis_mes(uid(user))}
     return {m: por_moneda.get(m, vacio | {"moneda": m}) for m in ("PEN", "USD")}
 
 
 @app.get("/api/por-cobrar")
 def listar_por_cobrar(user: Usuario):
-    return [_salida(g, False) | {"pendiente": g["pendiente"]} for g in db.por_cobrar()]
+    return [_salida(g, False) | {"pendiente": g["pendiente"]} for g in db.por_cobrar(uid(user))]
 
 
 @app.post("/api/gastos/{gasto_id}/liquidar")
 def liquidar(gasto_id: uuid.UUID, body: LiquidarIn, user: Usuario):
-    fila = db.marcar_liquidado(gasto_id, body.liquidado)
+    fila = db.marcar_liquidado(uid(user), gasto_id, body.liquidado)
     if not fila:
         raise HTTPException(404, "Gasto compartido no encontrado")
     outbox.publicar_pendientes()
@@ -208,6 +312,11 @@ def liquidar(gasto_id: uuid.UUID, body: LiquidarIn, user: Usuario):
 @app.post("/api/fabric/reenviar")
 def reenviar(user: Usuario):
     return outbox.publicar_pendientes()
+
+
+def _consumir_ia(user: dict, tipo: str) -> None:
+    if not db.consumir_ia(uid(user), tipo):
+        raise HTTPException(429, "Llegaste al límite de IA de tu plan este mes. Cambia de plan en Mi cuenta.")
 
 
 # ---------- IA (Gemini) ----------
@@ -230,22 +339,24 @@ def escanear(img: ImagenIn, user: Usuario):
         raise HTTPException(400, "Imagen inválida")
     if len(datos) > MAX_IMAGEN:
         raise HTTPException(413, "Imagen demasiado grande")
+    _consumir_ia(user, "escanear")
     return ia.escanear(datos, img.mime_type)
 
 
 @app.get("/api/resumen")
 def resumen(user: Usuario, dias: int = 30):
-    return db.resumen(max(7, min(dias, 365)))
+    return db.resumen(uid(user), max(7, min(dias, 365)))
 
 
 @app.post("/api/ia/consejos")
 def consejos(user: Usuario, dias: int = 30):
     dias = max(7, min(dias, 365))
-    datos = db.resumen(dias)
+    datos = db.resumen(uid(user), dias)
     if not datos["totales"]:
         return {"resumen": "Aún no hay gastos en este período.", "alerta": "",
                 "consejos": [{"titulo": "Empieza a registrar", "ahorro_estimado_mensual": 0,
                               "detalle": "Registra tus gastos unos días (usa el escaneo con IA para ir rápido) y vuelve a pedir el análisis."}]}
+    _consumir_ia(user, "consejos")
     return ia.aconsejar(datos, dias)
 
 

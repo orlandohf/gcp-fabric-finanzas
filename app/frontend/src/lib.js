@@ -4,22 +4,27 @@ export const CATEGORIAS = ["Alimentación", "Transporte", "Vivienda", "Servicios
   "Entretenimiento", "Ropa", "Suscripciones", "Mascotas", "Regalos", "Otros"];
 export const ENTIDADES = ["BCP", "Interbank", "BBVA", "Scotiabank", "BanBif", "Yape", "Plin", "Efectivo"];
 
-// Ícono y tono (hue HSL) por categoría: identidad visual consistente en lista, chips y resumen
+// Abreviatura y tono (hue HSL) por categoría: identidad visual consistente en lista, chips y resumen.
+// Dos letras porque varias categorías empiezan igual (Salud, Servicios, Suscripciones).
 export const CATEGORIA_META = {
-  "Alimentación": { emoji: "🍽️", h: 24 },
-  "Transporte": { emoji: "🚕", h: 45 },
-  "Vivienda": { emoji: "🏠", h: 200 },
-  "Servicios": { emoji: "💡", h: 52 },
-  "Salud": { emoji: "💊", h: 350 },
-  "Educación": { emoji: "📚", h: 230 },
-  "Entretenimiento": { emoji: "🎬", h: 280 },
-  "Ropa": { emoji: "👕", h: 320 },
-  "Suscripciones": { emoji: "🔁", h: 260 },
-  "Mascotas": { emoji: "🐾", h: 30 },
-  "Regalos": { emoji: "🎁", h: 340 },
-  "Otros": { emoji: "🧾", h: 170 },
+  "Alimentación": { ini: "Al", h: 24 },
+  "Transporte": { ini: "Tr", h: 45 },
+  "Vivienda": { ini: "Vi", h: 200 },
+  "Servicios": { ini: "Se", h: 52 },
+  "Salud": { ini: "Sa", h: 350 },
+  "Educación": { ini: "Ed", h: 230 },
+  "Entretenimiento": { ini: "En", h: 280 },
+  "Ropa": { ini: "Ro", h: 320 },
+  "Suscripciones": { ini: "Su", h: 260 },
+  "Mascotas": { ini: "Ma", h: 30 },
+  "Regalos": { ini: "Re", h: 340 },
+  "Otros": { ini: "Ot", h: 170 },
 };
-export const metaCategoria = (c) => CATEGORIA_META[c] || { emoji: "🧾", h: 170 };
+const abreviar = (c = "") => {
+  const s = c.trim();
+  return s ? s[0].toUpperCase() + (s[1] || "").toLowerCase() : "?";
+};
+export const metaCategoria = (c) => CATEGORIA_META[c] || { ini: abreviar(c), h: 170 };
 
 export const hoyLima = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
 

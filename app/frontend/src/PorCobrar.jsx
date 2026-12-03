@@ -30,13 +30,12 @@ export default function PorCobrar({ onCambio }) {
           {pendientes.length ? Object.entries(totales).map(([m, v]) => fmt(v, m)).join(" · ") : fmt(0)}
         </p>
         <span className="muted small">
-          {pendientes.length ? `${pendientes.length} gasto${pendientes.length > 1 ? "s" : ""} por cobrar` : "Nadie te debe nada 🎉"}
+          {pendientes.length ? `${pendientes.length} gasto${pendientes.length > 1 ? "s" : ""} por cobrar` : "Nadie te debe nada"}
         </span>
       </section>
 
       {items.length === 0 ? (
         <div className="vacio">
-          <span className="vacio-emoji">🤝</span>
           <strong>Sin gastos compartidos</strong>
           <span className="muted">Al registrar un gasto, activa «Gasto compartido» para llevar la cuenta aquí.</span>
         </div>
@@ -47,12 +46,12 @@ export default function PorCobrar({ onCambio }) {
               const m = metaCategoria(g.categoria);
               return (
                 <li key={g.id} className={`cobro ${g.liquidado ? "liquidado" : ""}`}>
-                  <span className="avatar-cat" style={{ "--h": m.h }} aria-hidden="true">{m.emoji}</span>
+                  <span className="avatar-cat" style={{ "--h": m.h }} aria-hidden="true">{m.ini}</span>
                   <span className="fila-texto">
                     <strong>{g.concepto}</strong>
                     <span className="muted small">{g.fecha_gasto} · total {fmt(g.monto_total, g.moneda)} · tu parte {fmt(g.monto_propio, g.moneda)}</span>
                     <button className={`btn small ${g.liquidado ? "ghost" : "primary"}`} onClick={() => alternar(g)}>
-                      {g.liquidado ? "Deshacer" : "✓ Ya me pagaron"}
+                      {g.liquidado ? "Deshacer" : "Ya me pagaron"}
                     </button>
                   </span>
                   <span className="fila-monto"><strong>{fmt(g.pendiente, g.moneda)}</strong></span>

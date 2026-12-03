@@ -30,7 +30,7 @@
 ### 1.1 Requisitos que guiaron el diseño
 | Requisito | Tipo | Consecuencia en la arquitectura |
 |---|---|---|
-| Un solo usuario, acceso restringido | Seguridad | Google OAuth + lista blanca de un correo (`ALLOWED_EMAIL`) |
+| Multiusuario con datos aislados | Seguridad | Google OAuth abierto (`REGISTRO_ABIERTO`), `WHERE usuario_id` + Row-Level Security; `ALLOWED_EMAIL` es el admin |
 | Costo mínimo | FinOps | Serverless que escala a cero, BD pequeña (encendida 24 h desde 2026-11-28; el apagado nocturno queda listo para reactivarse) |
 | Ningún gasto se pierde | Confiabilidad | PostgreSQL como fuente de verdad + **outbox transaccional** + **cola offline** en el teléfono |
 | Analítica en tiempo real | Datos | Eventos a **Microsoft Fabric** (Eventstream → Eventhouse KQL) |
@@ -289,16 +289,49 @@ sequenceDiagram
   U->>A: GET /auth/callback
   A->>G: Intercambia code por tokens (client secret)
   G-->>A: id_token (email, email_verified)
-  Note over A: email == ALLOWED_EMAIL y verificado
+  Note over A: email verificado → crea o recupera la fila de usuarios
   A-->>U: Cookie de sesión firmada (SESSION_SECRET), 30 días
 ```
 - Uvicorn corre con `--proxy-headers` para que `request.url_for` genere **https** detrás del balanceador de Cloud Run (si no, el `redirect_uri` sería `http` y Google lo rechaza).
-- Cookie `https_only`, `same_site=lax`. Cualquier otro correo → sesión limpiada y redirección con `?error=denegado`.
+- Cookie `https_only`, `same_site=lax`. La sesión guarda `usuario_id`, correo y rol. Con `REGISTRO_ABIERTO=false` una cuenta nueva recibe `?error=denegado`.
+- `/auth/login?campana=<id>` (o `utm_campaign`) guarda la campaña de adquisición; si no existe en `campanas`, queda `organico`.
+- La primera vez, la app pide el perfil (nombre, año de nacimiento, sexo, departamento y la aceptación del uso de datos) antes de mostrar el panel.
+
+### 4.4.1 Modelo de datos multiusuario (v3)
+
+```mermaid
+erDiagram
+  planes ||--o{ usuarios : "plan vigente"
+  campanas ||--o{ usuarios : "adquirido por"
+  usuarios ||--o{ gastos : registra
+  usuarios ||--o{ suscripciones : "historial de planes"
+  planes ||--o{ suscripciones : ""
+  usuarios ||--o{ uso_ia : consume
+  gastos ||..o{ eventos_fabric : "outbox (sin FK)"
+```
+
+| Tabla | Tipo | Qué guarda |
+|---|---|---|
+| `usuarios` | Dimensión | PK `usuario_id` (UUID), correo único, nombre, año de nacimiento, sexo, país, departamento, ciudad, plan, campaña, rol, aceptación de términos |
+| `planes` | Dimensión (producto) | Gratis, Pro y Familia: precio y límite de IA al mes. Es una demo: no hay pasarela de pago |
+| `campanas` | Dimensión | Campañas de adquisición: canal, fechas y presupuesto |
+| `gastos` | Hecho | Un gasto, con `usuario_id` NOT NULL y FK a `usuarios` |
+| `suscripciones` | Hecho / SCD2 | Un período por plan: `inicio`, `fin` (NULL = vigente, índice único parcial) |
+| `uso_ia` | Hecho | Cada escaneo o consejo; controla el límite del plan |
+| `eventos_fabric` | Outbox | Eventos pendientes y enviados a Fabric |
+| `v_dim_usuario` | Vista | La dimensión sin datos personales directos: rango de edad en lugar del año, sin correo |
+
+- **Aislamiento en dos capas.** Cada consulta filtra por `usuario_id` y, además, `gastos` tiene RLS con `FORCE`: `conexion(uid)` fija `app.usuario_id` al tomar la conexión del pool. El panel de admin usa `app.admin = on`.
+- **Migración.** Los gastos anteriores al multiusuario se asignan al admin y se reemiten como `UPDATE` para que Fabric reciba su `usuario_id`.
+- **Eliminación de cuenta.** `DELETE /api/cuenta` borra los gastos (emitiendo sus `DELETE` a Fabric), el uso de IA, las suscripciones y el usuario.
+- **Dimensión hacia Fabric.** Cloud Scheduler exporta `v_dim_usuario` a `gs://<proyecto>-finanzas-export/dim_usuario/` cada día (`infra-gcp/export.tf`).
 
 ### 4.5 Modelo de amenazas (resumen)
 | Amenaza | Mitigación |
 |---|---|
-| Acceso de terceros a la app | OAuth + lista blanca de un correo verificado |
+| Un usuario ve datos de otro (IDOR) | `WHERE usuario_id` en cada consulta + RLS forzada en `gastos`; tests de aislamiento |
+| Abuso de la IA con registro abierto | Límite mensual por plan (`uso_ia`), 429 al superarlo |
+| Datos personales en la analítica | A Fabric solo llega `usuario_id`; la dimensión exportada usa rango de edad y no lleva correo |
 | Robo de credenciales de BD | BD sin redes autorizadas; acceso solo vía connector con IAM; contraseña en Secret Manager |
 | Llaves de SA filtradas en CI | No existen: WIF |
 | Escalada en proyecto compartido | Condiciones IAM a la instancia; roles a nivel recurso |
@@ -507,14 +540,15 @@ sequenceDiagram
 **¿Por qué outbox y no CDC por replicación lógica (Debezium, Datastream)?** La instancia se apaga de noche,
 `db-f1-micro` no justifica un conector permanente y el volumen es mínimo. El outbox da CDC "a nivel de aplicación" sin infraestructura extra.
 
-### 10.3 Contrato de evento (v2)
+### 10.3 Contrato de evento (v3)
 ```json
 {
   "id": "2940d927-…",              // UUID del gasto (clave de partición)
+  "usuario_id": "7c1e…",           // v3: seudónimo del dueño (nunca el correo)
   "op_type": "INSERT",             // INSERT | UPDATE | DELETE
   "version": 1,                    // crece con cada cambio del gasto
   "version_timestamp": "2026-11-08T07:12:12-05:00",
-  "schema_version": 2,
+  "schema_version": 3,
   "fecha_registro": "…", "fecha_gasto": "2026-11-08",
   "categoria": "Alimentación", "concepto": "…", "tipo_gasto": "Variable Necesario",
   "metodo_pago": "Yape-Plin", "entidad_financiera": "", "moneda": "PEN",
@@ -522,7 +556,7 @@ sequenceDiagram
   "es_compartido": false, "liquidado": false
 }
 ```
-Cambios aditivos (campos opcionales) mantienen `schema_version`; los cambios que rompen lo incrementan. Los eventos v1 (sin `op_type`) siguen siendo válidos: Silver los normaliza como `INSERT` versión 1.
+Cambios aditivos (campos opcionales) mantienen `schema_version`; los cambios que rompen lo incrementan. v3 agrega `usuario_id`, que es aditivo pero cambia el significado del evento (cada gasto tiene dueño), por eso sube la versión. Los eventos v1 (sin `op_type`) siguen siendo válidos: Silver los normaliza como `INSERT` versión 1.
 
 ### 10.4 Kafka sobre el Custom Endpoint de Fabric (Event Hubs)
 | Parámetro de librdkafka | Valor |
